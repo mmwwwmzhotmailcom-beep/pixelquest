@@ -17,6 +17,10 @@ class GameView(context: Context) : View(context) {
     var isPaused = false
 fun pauseGame() { isPaused = true }
 fun resumeGame() { isPaused = false }
+fun playJump() { try { toneGen.startTone(ToneGenerator.TONE_CDMA_PIP, 120) } catch(e: Exception) {} }
+fun playCoin() { try { toneGen.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 150) } catch(e: Exception) {} }
+fun playHit() { try { toneGen.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 250) } catch(e: Exception) {} }
+fun playWin() { try { toneGen.startTone(ToneGenerator.TONE_CDMA_ALERT_NETWORK_LITE, 400) } catch(e: Exception) {} }
     var moveLeft = false; var moveRight = false; var cameraX = 0f
     var isBig = false; var isStar = false; var starTime = 0; var cloudOffset = 0f
     data class Plat(val x: Float, val y: Float, val w: Float, val h: Float)
