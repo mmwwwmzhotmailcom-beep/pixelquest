@@ -1,561 +1,132 @@
 package com.zaqout.pixelquest
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
+import android.graphics.*
+import android.media.ToneGenerator
+import android.media.AudioManager
 import android.view.MotionEvent
 import android.view.View
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.sin
 
 class GameView(context: Context) : View(context) {
-
-    private enum class State { MENU, PLAYING, PAUSED, OVER, WON }
-
-    private class Platform(val x: Float, val y: Float, val w: Float)
-    private class Coin(val x: Float, val y: Float) { var taken = false }
-    private class Hazard(val x: Float, val w: Float)
-    private class OneUp(val x: Float, val y: Float) { var taken = false }
-    private class Enemy(var x: Float, var speed: Float, val minX: Float, val maxX: Float, val kind: Int) {
-        var alive = true
-        val w: Float = if (kind == 1) 50f else 40f
-        val h: Float = if (kind == 1) 36f else 40f
-        val stompable: Boolean = kind != 2
+    private val paint = Paint().apply { isAntiAlias = true; textSize = 42f; typeface = Typeface.DEFAULT_BOLD }
+    private val toneGen = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+    var playerX = 100f; var playerY = 500f; var velocityY = 0f; var isJumping = false
+    var facingRight = true; var score = 0; var lives = 3; var level = 1
+    var gameOver = false; var levelComplete = false
+    var moveLeft = false; var moveRight = false; var cameraX = 0f
+    var isBig = false; var isStar = false; var starTime = 0; var cloudOffset = 0f
+    data class Plat(val x: Float, val y: Float, val w: Float, val h: Float)
+    data class CoinM(var x: Float, var y: Float, var taken: Boolean = false)
+    data class EnemyM(var x: Float, var y: Float, var dir: Float = 1f, var alive: Boolean = true, var isTurtle: Boolean = false, var isFly: Boolean = false, var baseY: Float = 0f)
+    data class PowerM(var x: Float, var y: Float, var type: String, var taken: Boolean = false)
+    fun platforms(): List<Plat> {
+        return if (level == 1) listOf(Plat(0f,650f,3000f,100f),Plat(400f,520f,180f,30f),Plat(700f,420f,180f,30f),Plat(1000f,520f,180f,30f),Plat(1350f,400f,200f,30f),Plat(1700f,520f,180f,30f),Plat(2050f,420f,200f,30f),Plat(2400f,520f,200f,30f))
+        else listOf(Plat(0f,650f,1200f,100f),Plat(1400f,650f,400f,100f),Plat(2000f,650f,1500f,100f),Plat(500f,500f,150f,25f),Plat(800f,400f,150f,25f),Plat(1450f,500f,150f,25f),Plat(2100f,480f,180f,25f),Plat(2500f,380f,180f,25f),Plat(2900f,500f,180f,25f))
     }
-
-    companion object {
-        const val VH = 540f
-        const val WORLD_W = 2300f
-        const val FLOOR = 465f
-        const val HERO_SCALE = 0.62f
+    var coins = mutableListOf<CoinM>(); var enemies = mutableListOf<EnemyM>(); var powers = mutableListOf<PowerM>()
+    init { setupLevel(1) }
+    fun setupLevel(lv: Int) {
+        level = lv; playerX = 100f; playerY = 500f; velocityY = 0f; isBig = false; isStar = false
+        coins.clear(); enemies.clear(); powers.clear()
+        if (lv == 1) {
+            coins.addAll(listOf(CoinM(450f,470f),CoinM(750f,370f),CoinM(1050f,470f),CoinM(1400f,350f),CoinM(1750f,470f),CoinM(2100f,370f),CoinM(2450f,470f)))
+            enemies.addAll(listOf(EnemyM(900f,610f),EnemyM(1500f,610f),EnemyM(2200f,610f)))
+            powers.add(PowerM(800f,600f,"mushroom")); powers.add(PowerM(1800f,470f,"star"))
+        } else {
+            coins.addAll(listOf(CoinM(550f,450f),CoinM(850f,350f),CoinM(1500f,450f),CoinM(2150f,430f),CoinM(2550f,330f),CoinM(2950f,450f)))
+            enemies.addAll(listOf(EnemyM(1000f,610f,isTurtle=true),EnemyM(1600f,610f),EnemyM(2300f,610f,isTurtle=true),EnemyM(2700f,500f,isFly=true,baseY=500f),EnemyM(3100f,610f,isTurtle=true)))
+            powers.add(PowerM(900f,350f,"mushroom")); powers.add(PowerM(2600f,330f,"star"))
+        }
     }
-
-    private val prefs = context.getSharedPreferences("pixelquest", Context.MODE_PRIVATE)
-    private var best = prefs.getInt("best", 0)
-
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val path = Path()
-    private val dst = RectF()
-
-    private var state = State.MENU
-    private var stateTime = 0f
-    private var animClock = 0f
-    private var last = 0L
-
-    private var score = 0
-    private var coins = 0
-    private var lives = 3
-    private var level = 1
-    private var camera = 0f
-
-    private var moveLeft = false
-    private var moveRight = false
-    private var jumpHeld = false
-
-    private var px = 80f
-    private var py = 300f
-    private var vx = 0f
-    private var vy = 0f
-    private val pw = 42f
-    private val ph = 54f
-    private var grounded = false
-    private var facingRight = true
-    private var invincible = 0f
-    private var airTime = 0f
-    private var goalX = WORLD_W - 95f
-
-    private val platforms = ArrayList<Platform>()
-    private val coinList = ArrayList<Coin>()
-    private val enemyList = ArrayList<Enemy>()
-    private val hazards = ArrayList<Hazard>()
-    private val oneUps = ArrayList<OneUp>()
-
-    private fun bmp(name: String): Bitmap? = try {
-        context.assets.open(name).use { BitmapFactory.decodeStream(it) }
-    } catch (e: Exception) {
-        null
-    }
-
-    private fun frames(prefix: String, n: Int): Array<Bitmap?> = Array(n) { bmp(prefix + it + ".png") }
-
-    private val runF = frames("hero/run_", 8)
-    private val idleF = frames("hero/idle_", 7)
-    private val jumpF = frames("hero/jump_", 6)
-    private val fallF = frames("hero/fall_", 5)
-    private val goombaF = frames("enemies/goomba_", 2)
-    private val crabF = frames("enemies/crab_", 2)
-    private val spinyF = frames("enemies/spiny_", 2)
-    private val coinF = frames("items/coin_", 4)
-    private val spikesB = bmp("items/spikes.png")
-    private val mushB = bmp("items/mushroom_1up.png")
-
-    private val sky = Color.rgb(112, 207, 242)
-
-    // ---- scale: the game world is 540 units high; the width follows the screen ratio
-    private fun scale(): Float = if (height > 0) height / VH else 1f
-    private fun vw(): Float = if (width > 0) width / scale() else 960f
-
-    init {
-        isFocusable = true
-        resetLevel()
-    }
-
-    private fun resetLevel() {
-        px = 80f; py = FLOOR - ph; vx = 0f; vy = 0f; grounded = true
-        camera = 0f; invincible = 1.2f; airTime = 0f
-        platforms.clear(); coinList.clear(); enemyList.clear(); hazards.clear(); oneUps.clear()
-
-        val specs = arrayOf(
-            floatArrayOf(250f, 0.70f, 160f), floatArrayOf(500f, 0.59f, 170f),
-            floatArrayOf(790f, 0.73f, 170f), floatArrayOf(1050f, 0.62f, 170f),
-            floatArrayOf(1330f, 0.52f, 180f), floatArrayOf(1620f, 0.70f, 170f),
-            floatArrayOf(1900f, 0.60f, 190f)
-        )
-        for (s in specs) platforms.add(Platform(s[0], VH * s[1], s[2]))
-
-        var x = 290
-        while (x <= 2050) {
-            var top = FLOOR
-            for (pl in platforms) {
-                if (x >= pl.x - 30 && x <= pl.x + pl.w + 30 && pl.y < top) top = pl.y
+    fun playCoin(){ try{toneGen.startTone(ToneGenerator.TONE_CDMA_PIP,120)}catch(e:Exception){} }
+    fun playJump(){ try{toneGen.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD,100)}catch(e:Exception){} }
+    fun playPower(){ try{toneGen.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT,200)}catch(e:Exception){} }
+    fun update() {
+        if (gameOver || levelComplete) return
+        cloudOffset = (cloudOffset + 0.5f) % 1000f
+        if (isStar){ starTime--; if(starTime<=0) isStar=false }
+        val speed = if(isStar) 9f else 6.5f
+        if(moveLeft){ playerX-=speed; facingRight=false }
+        if(moveRight){ playerX+=speed; facingRight=true }
+        if(playerX<0) playerX=0f
+        val endX = if(level==1) 2850f else 3350f
+        if(playerX>endX){ if(level==1) setupLevel(2) else levelComplete=true; return }
+        velocityY += 1.2f; playerY += velocityY
+        val pH = if(isBig) 80f else 60f; val pW = 40f
+        for(p in platforms()){ if(playerX+pW>p.x && playerX<p.x+p.w && playerY+pH>=p.y && playerY+pH<=p.y+28 && velocityY>=0){ playerY=p.y-pH; velocityY=0f; isJumping=false } }
+        if(playerY>900f){ lives--; if(lives<=0) gameOver=true else { playerX=100f; playerY=500f; velocityY=0f; isBig=false } }
+        for(c in coins) if(!c.taken && kotlin.math.abs(playerX+20-c.x)<35 && kotlin.math.abs(playerY+30-c.y)<45){ c.taken=true; score+=100; playCoin() }
+        for(pu in powers) if(!pu.taken && kotlin.math.abs(playerX+20-pu.x)<40 && kotlin.math.abs(playerY+30-pu.y)<45){ pu.taken=true; playPower(); if(pu.type=="mushroom"){ isBig=true; score+=50 } else { isStar=true; starTime=300; score+=150 } }
+        for(e in enemies){
+            if(!e.alive) continue
+            e.x += e.dir * (if(e.isTurtle) 2.8f else 1.5f)
+            if(e.isFly) e.y = e.baseY + sin(System.currentTimeMillis()/300.0).toFloat()*60f
+            if(e.x>3400||e.x<80) e.dir*=-1
+            if(kotlin.math.abs(playerX+20-(e.x+20))<35 && kotlin.math.abs(playerY+30-(e.y+20))<40){
+                if(velocityY>0 && playerY+pH<e.y+30){ e.alive=false; score+=if(e.isTurtle)300 else 200; velocityY=-16f; playCoin() }
+                else if(isStar){ e.alive=false; score+=300; playCoin() }
+                else if(isBig){ isBig=false; playerX-=100f }
+                else { lives--; if(lives<=0) gameOver=true else { playerX=100f; playerY=500f; velocityY=0f } }
             }
-            coinList.add(Coin(x.toFloat(), top - 40f))
-            x += 145
         }
-
-        val sp = min(1f + 0.18f * (level - 1), 2.2f)
-        enemyList.add(Enemy(600f, 90f * sp, 540f, 740f, 0))
-        enemyList.add(Enemy(900f, -100f * sp, 840f, 1020f, 1))
-        enemyList.add(Enemy(1500f, 110f * sp, 1440f, 1600f, 2))
-        enemyList.add(Enemy(1960f, -105f * sp, 1880f, 2080f, 0))
-        if (level >= 2) enemyList.add(Enemy(1230f, 95f * sp, 1170f, 1330f, 1))
-        if (level >= 3) enemyList.add(Enemy(380f, 100f * sp, 330f, 480f, 2))
-
-        hazards.add(Hazard(380f, 90f))
-        hazards.add(Hazard(1150f, 90f))
-        hazards.add(Hazard(1760f, 100f))
-
-        oneUps.add(OneUp(1330f + 90f, VH * 0.52f))
-        goalX = WORLD_W - 95f
+        cameraX = (playerX-200f).coerceIn(0f,2700f)
     }
-
-    private fun startNew() {
-        score = 0; coins = 0; lives = 3; level = 1
-        resetLevel()
-        state = State.PLAYING; stateTime = 0f
-    }
-
-    fun pauseGame() {
-        if (state == State.PLAYING) {
-            state = State.PAUSED
-            stateTime = 0f
-        }
-        moveLeft = false; moveRight = false; jumpHeld = false
-    }
-
-    private fun saveBest() {
-        if (score > best) {
-            best = score
-            prefs.edit().putInt("best", best).apply()
-        }
-    }
-
-    // ------------------------------------------------------------------ drawing
-
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val now = System.nanoTime()
-        val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceIn(0f, 0.033f)
-        last = now
-        stateTime += dt
-        animClock += dt
-        if (state == State.PLAYING) update(dt)
-
-        val sc = scale()
-        canvas.save()
-        canvas.scale(sc, sc)
-        drawScene(canvas, vw())
-        canvas.restore()
-        postInvalidateOnAnimation()
-    }
-
-    private fun rect(c: Canvas, color: Int, x: Float, y: Float, w: Float, h: Float, radius: Float = 0f) {
-        fill.color = color
-        if (radius > 0f) c.drawRoundRect(x, y, x + w, y + h, radius, radius, fill)
-        else c.drawRect(x, y, x + w, y + h, fill)
-    }
-
-    /** Draws a bitmap with its bottom-centre at (cx, bottom) and the given height. */
-    private fun spriteH(c: Canvas, b: Bitmap?, cx: Float, bottom: Float, h: Float, flip: Boolean): Boolean {
-        if (b == null) return false
-        val w = h * b.width / b.height
-        dst.set(cx - w / 2f, bottom - h, cx + w / 2f, bottom)
-        if (flip) {
-            c.save()
-            c.scale(-1f, 1f, cx, bottom - h / 2f)
-            c.drawBitmap(b, null, dst, spritePaint)
-            c.restore()
-        } else {
-            c.drawBitmap(b, null, dst, spritePaint)
+        super.onDraw(canvas); update()
+        canvas.drawColor(Color.rgb(92,148,252))
+        paint.color = Color.YELLOW; canvas.drawCircle(900f-cameraX*0.1f, 80f, 50f, paint)
+        paint.color = Color.rgb(144,238,144); canvas.drawCircle(300f-cameraX*0.3f, 650f, 180f, paint)
+        paint.color = Color.rgb(34,139,34); canvas.drawCircle(900f-cameraX*0.3f, 650f, 220f, paint)
+        paint.color = Color.WHITE
+        for(i in 0..5){ val cx=(i*500f+cloudOffset)%3000f-cameraX*0.4f; canvas.drawCircle(cx,100f,35f,paint); canvas.drawCircle(cx+40f,100f,45f,paint); canvas.drawCircle(cx+80f,100f,35f,paint) }
+        for(p in platforms()){
+            val isGround = p.h>50
+            paint.color = if(isGround) Color.rgb(200,76,12) else Color.rgb(222,184,135)
+            canvas.drawRect(p.x-cameraX, p.y, p.x-cameraX+p.w, p.y+p.h, paint)
+            paint.color = Color.rgb(50,205,50); canvas.drawRect(p.x-cameraX, p.y, p.x-cameraX+p.w, p.y+14f, paint)
         }
-        return true
-    }
-
-    private fun heroFrame(): Bitmap? {
-        val arr: Array<Bitmap?>
-        var idx: Int
-        if (!grounded && vy < 0f) {
-            arr = jumpF; idx = (airTime * 12f).toInt()
-        } else if (!grounded) {
-            arr = fallF; idx = (airTime * 8f).toInt()
-        } else if (abs(vx) > 1f) {
-            arr = runF; idx = (animClock * 14f).toInt()
-        } else {
-            arr = idleF; idx = (animClock * 6f).toInt()
+        for(c in coins) if(!c.taken){ val bounce = sin(System.currentTimeMillis()/200.0).toFloat()*3f; paint.color = Color.rgb(255,215,0); canvas.drawCircle(c.x-cameraX, c.y+bounce, 16f, paint); paint.color = Color.YELLOW; canvas.drawCircle(c.x-cameraX, c.y+bounce, 6f, paint) }
+        for(pu in powers) if(!pu.taken){
+            if(pu.type=="mushroom"){ paint.color=Color.RED; canvas.drawCircle(pu.x-cameraX, pu.y, 18f, paint); paint.color=Color.WHITE; canvas.drawCircle(pu.x-cameraX-8, pu.y-5, 5f, paint); canvas.drawCircle(pu.x-cameraX+8, pu.y-5, 5f, paint); paint.color=Color.rgb(255,218,185); canvas.drawRect(pu.x-cameraX-10, pu.y+5, pu.x-cameraX+10, pu.y+20, paint) }
+            else { paint.color=Color.YELLOW; canvas.drawCircle(pu.x-cameraX, pu.y, 20f, paint); paint.color=Color.WHITE; canvas.drawCircle(pu.x-cameraX, pu.y, 8f, paint) }
         }
-        if (arr === jumpF || arr === fallF) idx = min(idx, arr.size - 1) else idx %= arr.size
-        return arr[idx]
-    }
-
-    private fun drawHero(c: Canvas) {
-        if (invincible > 0f && ((invincible * 12f).toInt() % 2 == 0)) return
-        val b = heroFrame()
-        if (b != null) {
-            spriteH(c, b, px + pw / 2f, py + ph + 3f, b.height * HERO_SCALE, !facingRight)
-        } else {
-            rect(c, Color.rgb(215, 48, 52), px, py, pw, 18f, 5f)
-            rect(c, Color.rgb(255, 190, 145), px + 7, py + 15, pw - 14, 19f, 6f)
-            rect(c, Color.rgb(45, 83, 175), px + 4, py + 34, pw - 8, 20f, 4f)
+        for(e in enemies) if(e.alive){
+            if(e.isFly){ paint.color=Color.rgb(128,0,128); canvas.drawCircle(e.x-cameraX+20, e.y+20, 22f, paint); paint.color=Color.WHITE; canvas.drawRect(e.x-cameraX-5, e.y+5, e.x-cameraX+10, e.y+15, paint); canvas.drawRect(e.x-cameraX+30, e.y+5, e.x-cameraX+45, e.y+15, paint) }
+            else if(e.isTurtle){ paint.color=Color.GREEN; canvas.drawRect(e.x-cameraX, e.y+15, e.x-cameraX+40, e.y+40, paint); canvas.drawCircle(e.x-cameraX+20, e.y+15, 15f, paint) }
+            else { paint.color=Color.rgb(139,0,0); canvas.drawRect(e.x-cameraX, e.y, e.x-cameraX+40, e.y+40, paint); paint.color=Color.WHITE; canvas.drawCircle(e.x-cameraX+12, e.y+18, 6f, paint); canvas.drawCircle(e.x-cameraX+28, e.y+18, 6f, paint); paint.color=Color.BLACK; canvas.drawCircle(e.x-cameraX+12, e.y+18, 3f, paint); canvas.drawCircle(e.x-cameraX+28, e.y+18, 3f, paint) }
         }
+        val pH = if(isBig) 80f else 60f; val mx = playerX-cameraX
+        val marioColor = if(isStar) Color.YELLOW else Color.RED
+        paint.color = Color.BLUE; canvas.drawRect(mx+5, playerY+pH-15, mx+17, playerY+pH, paint); canvas.drawRect(mx+23, playerY+pH-15, mx+35, playerY+pH, paint)
+        paint.color = marioColor; canvas.drawRect(mx, playerY+25, mx+40, playerY+pH-15, paint)
+        paint.color = Color.YELLOW; canvas.drawCircle(mx+20, playerY+35, 4f, paint)
+        paint.color = Color.rgb(255,218,185); canvas.drawCircle(mx+20, playerY+15, 20f, paint)
+        paint.color = Color.BLACK; canvas.drawRect(mx+8, playerY+20, mx+32, playerY+25, paint)
+        paint.color = marioColor; canvas.drawRect(mx, playerY-5, mx+40, playerY+7, paint)
+        val eyeX = if(facingRight) mx+28 else mx+12; paint.color=Color.BLACK; canvas.drawCircle(eyeX, playerY+12, 4f, paint)
+        if(isStar){ paint.color=Color.YELLOW; canvas.drawCircle(mx+20, playerY-15, 10f, paint) }
+        paint.color = Color.WHITE; paint.textSize = 42f
+        canvas.drawText("Score $score  Lives x$lives  Level $level/2", 20f, 60f, paint)
+        paint.color = Color.argb(150,0,0,0)
+        canvas.drawRect(30f, height-180f, 150f, height-60f, paint); canvas.drawRect(170f, height-180f, 290f, height-60f, paint); canvas.drawRect(width-200f, height-180f, width-30f, height-60f, paint)
+        paint.color = Color.WHITE; paint.textSize = 60f
+        canvas.drawText("<", 70f, height-90f, paint); canvas.drawText(">", 210f, height-90f, paint); canvas.drawText("^", width-150f, height-90f, paint)
+        if(gameOver){ paint.color=Color.argb(180,0,0,0); canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint); paint.color=Color.WHITE; paint.textSize=70f; canvas.drawText("Game Over", width/2f-150f, height/2f, paint); paint.textSize=40f; canvas.drawText("Score: $score  Tap to restart", width/2f-300f, height/2f+80f, paint) }
+        if(levelComplete){ paint.color=Color.argb(180,34,139,34); canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint); paint.color=Color.WHITE; paint.textSize=60f; canvas.drawText("You Win! Trophy!", width/2f-300f, height/2f, paint); paint.textSize=40f; canvas.drawText("Score: $score", width/2f-150f, height/2f+80f, paint) }
+        postInvalidateDelayed(16)
     }
-
-    private fun drawEnemy(c: Canvas, e: Enemy) {
-        val arr = when (e.kind) { 1 -> crabF; 2 -> spinyF; else -> goombaF }
-        val drawH = when (e.kind) { 1 -> 42f; 2 -> 46f; else -> 44f }
-        val b = arr[(animClock * 5f).toInt() % arr.size]
-        if (!spriteH(c, b, e.x + e.w / 2f, FLOOR + 2f, drawH, e.speed < 0f)) {
-            rect(c, Color.rgb(135, 72, 48), e.x, FLOOR - e.h, e.w, e.h, 10f)
-        }
-    }
-
-    private fun drawScene(c: Canvas, vw: Float) {
-        rect(c, sky, 0f, 0f, vw, VH)
-
-        // clouds and far hills (parallax)
-        val n = (vw / 190f).toInt() + 3
-        for (i in 0..n) {
-            val x = i * 190f - (camera * 0.22f) % 190f
-            fill.color = Color.WHITE
-            c.drawCircle(x + 30, 90f + (i % 3) * 24, 22f, fill)
-            c.drawCircle(x + 55, 88f + (i % 3) * 24, 28f, fill)
-            c.drawCircle(x + 82, 94f + (i % 3) * 24, 19f, fill)
-            rect(c, Color.rgb(111, 190, 133), x - 25, 390f, 160f, 95f, 60f)
-        }
-
-        c.save()
-        c.translate(-camera, 0f)
-
-        rect(c, Color.rgb(104, 190, 91), 0f, FLOOR, WORLD_W, 75f)
-        rect(c, Color.rgb(131, 82, 48), 0f, FLOOR + 18f, WORLD_W, 100f)
-
-        for (pl in platforms) {
-            if (pl.x > camera + vw || pl.x + pl.w < camera) continue
-            rect(c, Color.rgb(141, 91, 52), pl.x, pl.y, pl.w, 22f, 4f)
-            rect(c, Color.rgb(79, 181, 77), pl.x, pl.y - 7f, pl.w, 9f, 3f)
-            var bx = pl.x + 18f
-            while (bx < pl.x + pl.w - 10f) {
-                rect(c, Color.rgb(177, 119, 71), bx, pl.y + 7f, 2f, 12f)
-                bx += 35f
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val x = event.x; val y = event.y
+        when(event.action){
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                moveLeft = x in 30f..150f && y > height-180f
+                moveRight = x in 170f..290f && y > height-180f
+                if(x > width-200f && y > height-180f && !isJumping){ velocityY = -22f; isJumping = true; playJump() }
+                if(gameOver || levelComplete){ score=0; lives=3; gameOver=false; levelComplete=false; setupLevel(1) }
             }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { moveLeft=false; moveRight=false }
         }
-
-        for (h in hazards) {
-            if (h.x > camera + vw || h.x + h.w < camera) continue
-            val b = spikesB
-            if (b != null) {
-                spriteH(c, b, h.x + h.w / 2f, FLOOR + 2f, h.w * b.height / b.width, false)
-            } else {
-                rect(c, Color.GRAY, h.x, FLOOR - 24f, h.w, 24f)
-            }
-        }
-
-        for (coin in coinList) {
-            if (coin.taken || coin.x > camera + vw || coin.x < camera - 40f) continue
-            val b = coinF[((animClock * 8f) + coin.x * 0.02f).toInt() % coinF.size]
-            if (!spriteH(c, b, coin.x, coin.y + 16f, 32f, false)) {
-                fill.color = Color.rgb(255, 196, 45)
-                c.drawCircle(coin.x, coin.y, 13f, fill)
-            }
-        }
-
-        for (u in oneUps) {
-            if (u.taken) continue
-            val bob = (kotlin.math.sin(animClock * 4f) * 3f)
-            if (!spriteH(c, mushB, u.x, u.y - 4f + bob, 34f, false)) {
-                fill.color = Color.rgb(60, 180, 75)
-                c.drawCircle(u.x, u.y - 16f, 14f, fill)
-            }
-        }
-
-        for (e in enemyList) {
-            if (!e.alive || e.x > camera + vw || e.x + e.w < camera) continue
-            drawEnemy(c, e)
-        }
-
-        // goal pole and flag
-        rect(c, Color.WHITE, goalX, 305f, 8f, 160f)
-        rect(c, Color.rgb(255, 70, 80), goalX + 8f, 305f, 58f, 34f)
-        fill.color = Color.rgb(255, 214, 10)
-        c.drawCircle(goalX + 4f, 303f, 8f, fill)
-
-        drawHero(c)
-        c.restore()
-
-        drawHud(c, vw)
-        if (state == State.PLAYING) drawControls(c, vw) else drawOverlay(c, vw)
-    }
-
-    private fun heart(c: Canvas, cx: Float, cy: Float, s: Float, col: Int) {
-        fill.color = col
-        c.drawCircle(cx - s * 0.5f, cy - s * 0.25f, s * 0.55f, fill)
-        c.drawCircle(cx + s * 0.5f, cy - s * 0.25f, s * 0.55f, fill)
-        path.reset()
-        path.moveTo(cx - s * 1.02f, cy - s * 0.05f)
-        path.lineTo(cx + s * 1.02f, cy - s * 0.05f)
-        path.lineTo(cx, cy + s * 1.1f)
-        path.close()
-        c.drawPath(path, fill)
-    }
-
-    private fun drawHud(c: Canvas, vw: Float) {
-        rect(c, 0x66101827, 0f, 0f, vw, 50f)
-        text.textAlign = Paint.Align.LEFT
-        text.isFakeBoldText = true
-        text.textSize = 23f
-        text.color = Color.WHITE
-        c.drawText("SCORE $score", 22f, 34f, text)
-        val coinB = coinF[0]
-        spriteH(c, coinB, 236f, 40f, 28f, false)
-        c.drawText("x$coins", 256f, 34f, text)
-        for (i in 0 until lives) heart(c, 400f + i * 30f, 24f, 10f, Color.rgb(255, 80, 95))
-        c.drawText("LEVEL $level", 560f, 34f, text)
-        text.textSize = 18f
-        text.color = Color.rgb(255, 214, 102)
-        c.drawText("BEST $best", 700f, 33f, text)
-        // pause button
-        if (state == State.PLAYING) {
-            rect(c, 0x88000000.toInt(), vw - 56f, 8f, 40f, 36f, 8f)
-            rect(c, Color.WHITE, vw - 44f, 16f, 8f, 20f, 2f)
-            rect(c, Color.WHITE, vw - 30f, 16f, 8f, 20f, 2f)
-        }
-    }
-
-    private fun drawArrow(c: Canvas, cx: Float, cy: Float, dir: Int) {
-        path.reset()
-        when (dir) {
-            0 -> { path.moveTo(cx - 20f, cy); path.lineTo(cx + 14f, cy - 24f); path.lineTo(cx + 14f, cy + 24f) }
-            1 -> { path.moveTo(cx + 20f, cy); path.lineTo(cx - 14f, cy - 24f); path.lineTo(cx - 14f, cy + 24f) }
-            else -> { path.moveTo(cx, cy - 22f); path.lineTo(cx - 26f, cy + 16f); path.lineTo(cx + 26f, cy + 16f) }
-        }
-        path.close()
-        fill.color = Color.WHITE
-        c.drawPath(path, fill)
-    }
-
-    private fun drawControls(c: Canvas, vw: Float) {
-        rect(c, if (moveLeft) 0xAA000000.toInt() else 0x66000000, 28f, 425f, 120f, 95f, 20f)
-        rect(c, if (moveRight) 0xAA000000.toInt() else 0x66000000, 160f, 425f, 120f, 95f, 20f)
-        rect(c, if (jumpHeld) 0xAA000000.toInt() else 0x66000000, vw - 160f, 410f, 130f, 110f, 26f)
-        drawArrow(c, 88f, 472f, 0)
-        drawArrow(c, 220f, 472f, 1)
-        drawArrow(c, vw - 95f, 462f, 2)
-        text.textAlign = Paint.Align.CENTER
-        text.textSize = 16f
-        text.color = Color.WHITE
-        c.drawText("JUMP", vw - 95f, 508f, text)
-    }
-
-    private fun drawOverlay(c: Canvas, vw: Float) {
-        rect(c, 0xB9000000.toInt(), 0f, 0f, vw, VH)
-        val cx = vw / 2f
-        text.textAlign = Paint.Align.CENTER
-        text.isFakeBoldText = true
-        text.color = Color.WHITE
-        val title: String
-        val sub: String
-        when (state) {
-            State.MENU -> { title = "PIXEL QUEST"; sub = "Touch anywhere to start" }
-            State.OVER -> { title = "GAME OVER"; sub = "Touch to try again" }
-            State.WON -> { title = "LEVEL COMPLETE!"; sub = "Touch to continue" }
-            else -> { title = "PAUSED"; sub = "Touch to resume" }
-        }
-        spriteH(c, idleF[(animClock * 6f).toInt() % idleF.size], cx, 215f, 130f, false)
-        text.textSize = 46f
-        c.drawText(title, cx, 270f, text)
-        text.textSize = 22f
-        text.color = Color.rgb(255, 214, 102)
-        if (stateTime > 0.5f) c.drawText(sub, cx, 312f, text)
-        text.color = Color.WHITE
-        text.textSize = 18f
-        if (state == State.MENU) {
-            c.drawText("Collect coins, stomp enemies, avoid spikes, reach the flag", cx, 352f, text)
-        } else {
-            c.drawText("SCORE $score    BEST $best", cx, 352f, text)
-        }
-        text.textAlign = Paint.Align.LEFT
-    }
-
-    // ------------------------------------------------------------------ logic
-
-    private fun hurt() {
-        if (invincible > 0f) return
-        lives--
-        invincible = 1.6f
-        vy = -330f
-        grounded = false
-        px = max(20f, px + if (facingRight) -60f else 60f)
-        if (lives <= 0) {
-            lives = 0
-            saveBest()
-            state = State.OVER
-            stateTime = 0f
-        }
-    }
-
-    private fun update(dt: Float) {
-        val oldY = py
-        vx = if (moveLeft) -245f else if (moveRight) 245f else 0f
-        if (vx > 0f) facingRight = true else if (vx < 0f) facingRight = false
-        px += vx * dt
-
-        if (jumpHeld && grounded) { vy = -610f; grounded = false }
-        if (!jumpHeld && vy < -250f) vy = -250f   // short hop when the button is released early
-        vy += 1550f * dt
-        py += vy * dt
-        grounded = false
-
-        if (vy >= 0f) {
-            val oldBottom = oldY + ph
-            val newBottom = py + ph
-            for (pl in platforms) {
-                if (px + pw > pl.x && px < pl.x + pl.w && oldBottom <= pl.y + 1f && newBottom >= pl.y) {
-                    py = pl.y - ph; vy = 0f; grounded = true
-                }
-            }
-        }
-        if (py + ph >= FLOOR) { py = FLOOR - ph; vy = 0f; grounded = true }
-        px = px.coerceIn(0f, WORLD_W - pw)
-        if (grounded) airTime = 0f else airTime += dt
-
-        for (coin in coinList) {
-            if (!coin.taken && coin.x > px - 12f && coin.x < px + pw + 12f &&
-                coin.y > py - 12f && coin.y < py + ph + 12f) {
-                coin.taken = true; coins++; score += 100
-            }
-        }
-        for (u in oneUps) {
-            if (!u.taken && u.x > px - 14f && u.x < px + pw + 14f &&
-                u.y - 16f > py - 20f && u.y - 16f < py + ph + 14f) {
-                u.taken = true
-                if (lives < 5) lives++
-                score += 500
-            }
-        }
-
-        for (h in hazards) {
-            if (px + pw > h.x + 10f && px < h.x + h.w - 10f && py + ph > FLOOR - 24f) hurt()
-        }
-
-        val prevBottom = oldY + ph
-        for (e in enemyList) {
-            if (!e.alive) continue
-            e.x += e.speed * dt
-            if (e.x < e.minX) { e.x = e.minX; e.speed = abs(e.speed) }
-            else if (e.x + e.w > e.maxX) { e.x = e.maxX - e.w; e.speed = -abs(e.speed) }
-            val ey = FLOOR - e.h
-            val hit = px + pw > e.x + 6f && px < e.x + e.w - 6f && py + ph > ey + 6f && py < ey + e.h
-            if (hit) {
-                if (e.stompable && vy > 60f && prevBottom <= ey + 18f) {
-                    e.alive = false
-                    vy = -380f
-                    score += 250
-                } else {
-                    hurt()
-                }
-            }
-        }
-
-        if (invincible > 0f) invincible -= dt
-        camera = (px - vw() * 0.4f).coerceIn(0f, max(0f, WORLD_W - vw()))
-
-        if (state == State.PLAYING && px + pw >= goalX) {
-            score += 500 + lives * 50
-            saveBest()
-            state = State.WON
-            stateTime = 0f
-            moveLeft = false; moveRight = false; jumpHeld = false
-        }
-    }
-
-    // ------------------------------------------------------------------ input
-
-    private fun onMenuTap() {
-        if (stateTime < 0.5f) return
-        when (state) {
-            State.MENU, State.OVER -> startNew()
-            State.WON -> { level++; resetLevel(); state = State.PLAYING; stateTime = 0f }
-            State.PAUSED -> { state = State.PLAYING; stateTime = 0f }
-            State.PLAYING -> {}
-        }
-    }
-
-    override fun onTouchEvent(e: MotionEvent): Boolean {
-        val action = e.actionMasked
-        val sc = scale()
-        val w = vw()
-
-        if (action == MotionEvent.ACTION_CANCEL) {
-            moveLeft = false; moveRight = false; jumpHeld = false
-            return true
-        }
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            val i = e.actionIndex
-            val x = e.getX(i) / sc
-            val y = e.getY(i) / sc
-            if (state != State.PLAYING) {
-                onMenuTap()
-                return true
-            }
-            if (x > w - 70f && y < 60f) {
-                pauseGame()
-                return true
-            }
-        }
-
-        var l = false
-        var r = false
-        var j = false
-        if (state == State.PLAYING) {
-            val lifting = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP
-            val skip = if (lifting) e.actionIndex else -1
-            for (i in 0 until e.pointerCount) {
-                if (i == skip) continue
-                val x = e.getX(i) / sc
-                val y = e.getY(i) / sc
-                if (x > w - 230f && y > 70f) j = true
-                else if (x < 150f && y > 380f) l = true
-                else if (x >= 150f && x < 300f && y > 380f) r = true
-            }
-        }
-        moveLeft = l; moveRight = r; jumpHeld = j
         return true
     }
 }
