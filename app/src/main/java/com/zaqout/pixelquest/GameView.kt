@@ -14,6 +14,9 @@ class GameView(context: Context) : View(context) {
     var playerX = 100f; var playerY = 500f; var velocityY = 0f; var isJumping = false
     var facingRight = true; var score = 0; var lives = 3; var level = 1
     var gameOver = false; var levelComplete = false
+    var isPaused = false
+fun pauseGame() { isPaused = true }
+fun resumeGame() { isPaused = false }
     var moveLeft = false; var moveRight = false; var cameraX = 0f
     var isBig = false; var isStar = false; var starTime = 0; var cloudOffset = 0f
     data class Plat(val x: Float, val y: Float, val w: Float, val h: Float)
