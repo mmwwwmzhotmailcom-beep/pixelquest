@@ -74,7 +74,7 @@ fun playWin() { try { toneGen.startTone(ToneGenerator.TONE_CDMA_ALERT_NETWORK_LI
                 if(velocityY>0 && playerY+pH<e.y+30){ e.alive=false; score+=if(e.isTurtle)300 else 200; velocityY=-16f; playCoin() }
                 else if(isStar){ e.alive=false; score+=300; playCoin() }
                 else if(isBig){ isBig=false; playerX-=100f }
-                else { lives--; if(lives<=0) gameOver=true else { playerX=100f; playerY=500f; velocityY=0f } }
+                else { lives-- playHit();; if(lives<=0) gameOver=true else { playerX=100f; playerY=500f; velocityY=0f } }
             }
         }
         cameraX = (playerX-200f).coerceIn(0f,2700f)
