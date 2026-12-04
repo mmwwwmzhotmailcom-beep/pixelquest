@@ -298,13 +298,11 @@ crowns.add(RectF(1800f, 320f, 1860f, 380f))
         val hit = hearts.iterator()
 while (hit.hasNext()) {
 val h = hit.next()
-if (RectF.intersects(playerRect, h)) { hit.remove(); if (lives < 5) lives++ }
-}
+if (hit.rect.intersects(p.rect)) { hit.remove(); if (lives < 5) lives++; heartsCollected++; }
 val cit = crowns.iterator()
 while (cit.hasNext()) {
 val cr = cit.next()
-if (RectF.intersects(playerRect, cr)) { cit.remove(); score += 500 * level; invincibleTick = 300 }
-}
+if (RectF.intersects(playerRect, cr)) { cit.remove(); score += 500 * level; invincibleTick = 300; crownsCollected++; }
 
         // نجمة - نهاية المرحلة
         star?.let {
@@ -402,6 +400,20 @@ if (RectF.intersects(playerRect, cr)) { cit.remove(); score += 500 * level; invi
             if (enemiesBmp != null) drawBitmapFromEnemies(canvas, 2, 4, dst)
             else { paint.color = Color.YELLOW; canvas.drawOval(dst, paint) }
         }
+        // قلوب
+for (h in hearts) {
+    val dst = RectF(h.left - cameraX, h.top, h.right - cameraX, h.bottom)
+    paint.color = Color.RED
+    paint.textSize = 50f
+    canvas.drawText("♥", dst.left, dst.bottom, paint)
+}
+// تيجان
+for (cr in crowns) {
+    val dst = RectF(cr.left - cameraX, cr.top, cr.right - cameraX, cr.bottom)
+    paint.color = Color.YELLOW
+    paint.textSize = 50f
+    canvas.drawText("👑", dst.left, dst.bottom, paint)
+}
 
         // أعداء
         for (e in enemies) if (e.alive) drawEnemy(canvas, e)
