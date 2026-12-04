@@ -54,6 +54,12 @@ class GameView @JvmOverloads constructor(
     private var speedMultiplier = 1f
 
     private var coins = mutableListOf<RectF>()
+    private var hearts = mutableListOf<RectF>()
+private var crowns = mutableListOf<RectF>()
+private var heartsCollected = 0
+private var crownsCollected = 0
+private var showMsg = ""
+private var showMsgTick = 0
     private var enemies = mutableListOf<Enemy>()
     private var spikes = mutableListOf<RectF>()
     private var platforms = mutableListOf<Platform>()
@@ -136,6 +142,9 @@ class GameView @JvmOverloads constructor(
         val cfg = getLevelConfig(l)
         playerX = 150f; playerY = 600f; playerVy = 0f
         coins.clear(); enemies.clear(); spikes.clear(); platforms.clear(); movingPlatforms.clear(); fireballs.clear()
+        hearts.clear(); crowns.clear()
+hearts.add(RectF(1200f, 450f, 1250f, 500f))
+crowns.add(RectF(1800f, 320f, 1860f, 380f))
         showLevelMsg = true; levelMsgTick = 0
         bowserX = 1900f; bowserHp = 15 + (l - 20) * 0; bowserMaxHp = bowserHp
         cameraX = 0f
@@ -286,6 +295,16 @@ class GameView @JvmOverloads constructor(
             val c = it.next()
             if (RectF.intersects(playerRect, c)) { it.remove(); score += 10 + level; coinsCollected++ }
         }
+        val hit = hearts.iterator()
+while (hit.hasNext()) {
+val h = hit.next()
+if (RectF.intersects(playerRect, h)) { hit.remove(); if (lives < 5) lives++ }
+}
+val cit = crowns.iterator()
+while (cit.hasNext()) {
+val cr = cit.next()
+if (RectF.intersects(playerRect, cr)) { cit.remove(); score += 500 * level; invincibleTick = 300 }
+}
 
         // نجمة - نهاية المرحلة
         star?.let {
