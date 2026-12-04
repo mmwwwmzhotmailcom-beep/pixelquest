@@ -43,6 +43,28 @@ class GameView @JvmOverloads constructor(
     private var frameTick = 0
     private var score = 0
     private var lives = 5
+    fun pauseGame() { paused = true }
+
+fun resumeGame() { paused = false }
+
+fun moveLeft() {
+    facingRight = false
+    isMoving = true
+    playerX -= 15f
+}
+
+fun moveRight() {
+    facingRight = true
+    isMoving = true
+    playerX += 15f
+}
+
+fun jump() {
+    if (onGround) {
+        playerVy = -25f
+        onGround = false
+    }
+}
     private var coinsCollected = 0
     private var enemiesKilled = 0
     private var gameOver = false
