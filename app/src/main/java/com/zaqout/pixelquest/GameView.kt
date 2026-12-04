@@ -357,7 +357,7 @@ if (RectF.intersects(playerRect, cr)) { cit.remove(); score += 500 * level; invi
     // ============ تحكم ============
     fun pauseGame() { paused = true }
     fun resumeGame() { paused = false }
-fun restartGame() { lives = 3; score = 0; coinsCollected = 0; heartsCollected = 0; crownsCollected = 0; enemiesKilled = 0; gameOver = false; gameWon = false; paused = false; isMoving = false; playerX = 100f; playerY = 500f; playerVy = 0f; onGround = false; level = 1; coins.clear(); hearts.clear(); crowns.clear(); showLevelMsg = true; levelMsgTick = 0; loadLevel(1) }    fun moveLeft() { playerX = (playerX - 20f * speedMultiplier).coerceAtLeast(0f); facingRight = false; isMoving = true }
+public  fun restartGame() { lives = 3; score = 0; coinsCollected = 0; heartsCollected = 0; crownsCollected = 0; enemiesKilled = 0; gameOver = false; gameWon = false; paused = false; isMoving = false; playerX = 100f; playerY = 500f; playerVy = 0f; onGround = false; level = 1; coins.clear(); hearts.clear(); crowns.clear(); showLevelMsg = true; levelMsgTick = 0; loadLevel(1) }    fun moveLeft() { playerX = (playerX - 20f * speedMultiplier).coerceAtLeast(0f); facingRight = false; isMoving = true }
     fun moveRight() { playerX = (playerX + 20f * speedMultiplier).coerceAtMost(worldWidth - 110); facingRight = true; isMoving = true }
     fun jump() { if (onGround) { playerVy = jumpPower; onGround = false } }
 
