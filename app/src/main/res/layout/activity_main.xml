@@ -1,1 +1,157 @@
 
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#87CEEB">
+
+    <com.zaqout.pixelquest.GameView
+        android:id="@+id/gameView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:id="@+id/hudLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:padding="12dp">
+
+            <ImageButton
+                android:id="@+id/btnPause"
+                android:layout_width="55dp"
+                android:layout_height="55dp"
+                android:background="@android:color/white"
+                android:src="@android:drawable/ic_media_pause"
+                android:contentDescription="إيقاف" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/btnRestart"
+                android:layout_width="55dp"
+                android:layout_height="55dp"
+                android:background="@android:color/white"
+                android:src="@android:drawable/ic_menu_rotate"
+                android:contentDescription="إعادة" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:padding="16dp"
+            android:gravity="center_vertical">
+
+            <ImageButton
+                android:id="@+id/btnLeft"
+                android:layout_width="75dp"
+                android:layout_height="75dp"
+                android:background="@android:color/white"
+                android:src="@android:drawable/ic_media_previous"
+                android:contentDescription="يسار" />
+
+            <ImageButton
+                android:id="@+id/btnRight"
+                android:layout_width="75dp"
+                android:layout_height="75dp"
+                android:layout_marginStart="12dp"
+                android:background="@android:color/white"
+                android:src="@android:drawable/ic_media_next"
+                android:contentDescription="يمين" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/btnJump"
+                android:layout_width="90dp"
+                android:layout_height="90dp"
+                android:background="#FFEB3B"
+                android:src="@android:drawable/arrow_up_float"
+                android:contentDescription="قفز" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/menuLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:padding="24dp"
+        android:background="#CC000000">
+
+        <TextView
+            android:id="@+id/titleText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🎮 PIXEL QUEST"
+            android:textSize="42sp"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="مغامرة محمد زقوت - 20 مرحلة"
+            android:textSize="18sp"
+            android:textColor="#FFEB3B"
+            android:layout_marginTop="8dp" />
+
+        <TextView
+            android:id="@+id/bestScoreText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="لعبة جديدة"
+            android:textSize="16sp"
+            android:textColor="#FFFFFF"
+            android:layout_marginTop="16dp" />
+
+        <Button
+            android:id="@+id/playButton"
+            android:layout_width="280dp"
+            android:layout_height="60dp"
+            android:text="▶️ العب من جديد"
+            android:textSize="20sp"
+            android:backgroundTint="#4CAF50"
+            android:textColor="#FFFFFF"
+            android:layout_marginTop="32dp" />
+
+        <Button
+            android:id="@+id/continueButton"
+            android:layout_width="280dp"
+            android:layout_height="60dp"
+            android:text="▶️ كمل"
+            android:textSize="20sp"
+            android:backgroundTint="#FF9800"
+            android:textColor="#FFFFFF"
+            android:layout_marginTop="12dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="اجمع العملات 🪙 اقتل الأعداء 💀 اهزم باوزر 👹"
+            android:textSize="14sp"
+            android:textColor="#CCCCCC"
+            android:layout_marginTop="24dp"
+            android:gravity="center" />
+    </LinearLayout>
+
+</FrameLayout>
